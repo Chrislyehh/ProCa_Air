@@ -1,0 +1,17 @@
+# Dependencias de ProCa_Air
+# Requiere Python 3.11 o superior (el proyecto se desarrolla con Python 3.14).
+# Instalación:  pip install -r requirements.txt
+
+# Análisis y tratamiento de datos (notebooks)
+pandas>=3.0,<4
+matplotlib>=3.10,<4
+
+# Extractor de declaraciones de calidad del aire (descarga y lectura de PDF)
+requests>=2.32,<3
+beautifulsoup4>=4.12,<5
+pdfplumber>=0.11,<0.12
+
+# Ejecución de notebooks
+# ipykernel basta para abrirlos desde VS Code; jupyterlab permite abrirlos en el navegador.
+ipykernel>=6.29
+jupyterlab>=4,<5
