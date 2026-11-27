@@ -2,10 +2,11 @@
 Actualiza los CSV horarios de Datos/Datos_SINCA/ con datos del SINCA.
 Las estaciones de la Región Metropolitana que aún no tengan archivo se crean.
 
-Solo se descargan estaciones que miden MP2.5 (la variable a pronosticar) con datos desde
-INICIO_MP25 (inicio de los datos de Open-Meteo): una estación sin MP2.5, o cuya serie de MP2.5
-terminó antes, no aporta filas al modelo. Quedan fuera, por ejemplo, La Pintana (no mide MP2.5),
-Cerrillos I, Cerrillos, Quilicura I e Independencia (cerradas o trasladadas antes de 2024).
+Se descargan todas las estaciones que miden o midieron MP2.5 (la variable a pronosticar), con
+toda su historia, aunque hayan cerrado: los modelos que no usan el pronóstico de Open-Meteo
+(disponible solo desde 2024) pueden entrenarse con muchos más años. Hoy son 14 estaciones,
+incluidas Cerrillos I, Cerrillos, Quilicura I e Independencia, que cerraron o se trasladaron
+antes de 2024. Queda fuera La Pintana, que no mide MP2.5.
 
 Cada archivo se llama <Estacion>.csv (ej: Parque_OHiggins.csv) y guarda, como
 columnas, todas las variables de VARIABLES que la estación mida:
@@ -16,6 +17,26 @@ columnas, todas las variables de VARIABLES que la estación mida:
   - Meteorología (temperatura, humedad relativa, velocidad y dirección del
     viento): una columna cada una. El SINCA no publica presión atmosférica
     para las estaciones de la Región Metropolitana.
+  - "Contaminantes anulados": contaminantes (separados por coma) cuyo valor de
+    esa hora el SINCA eliminó después de haberlo publicado.
+
+Historia de la validación dentro del mismo archivo
+  Un registro del SINCA pasa de "no validado" a "preliminar" y a "validado", y en
+  cada paso el SINCA reemplaza el valor anterior. Este script, en cambio,
+  CONSERVA el último valor publicado en cada estado: una hora validada puede
+  tener también su valor preliminar y su valor no validado. Así se puede medir
+  cuánto difieren los datos sin validar (los únicos que existen al pronosticar)
+  de los validados, sin guardar copias aparte.
+    - El estado vigente de una hora es el más avanzado con valor
+      (validado > preliminar > no validado), salvo que esté anulada.
+    - Si el SINCA cambia un valor sin cambiar de estado, se guarda el nuevo.
+    - Si el SINCA retrocede el estado (ej: de validado a preliminar), se borran
+      los valores de los estados más avanzados.
+    - Si el SINCA deja vacía una hora que tenía valor, los valores se conservan
+      y el contaminante se agrega a "Contaminantes anulados". Si el SINCA lo
+      vuelve a publicar, se quita de esa columna.
+  Las horas validadas antes de que el script conservara la historia (noviembre
+  de 2026) solo tienen el valor validado.
 
 El script:
   1. Lee la página de la Región Metropolitana del SINCA para obtener el id de
@@ -26,8 +47,12 @@ El script:
      variable aún no tiene datos en el archivo, descarga todo su historial.
      Se vuelve a bajar una ventana de días ya guardados porque el SINCA va
      cambiando los registros de "no validados" a "preliminares" y "validados".
-  3. Combina: los valores descargados reemplazan a los existentes con misma
-     fecha y hora; las filas nuevas se agregan.
+     En los contaminantes, la ventana parte además desde el primer registro
+     aún sin validar (desde INICIO_REVISION): la validación puede tardar más de
+     10 meses (gases), y sin esto los datos validados tarde nunca llegarían.
+  3. Combina: en la meteorología, los valores descargados reemplazan a los
+     existentes con misma fecha y hora; en los contaminantes se aplican las
+     reglas de "Historia de la validación". Las filas nuevas se agregan.
 
 Para no saturar al SINCA se hace una sola llamada a la vez, con una pausa de
 PAUSA segundos entre llamadas (su robots.txt no impone restricciones).
@@ -58,10 +83,15 @@ URL_DESCARGA = (
 )
 DIAS_REVISION = 60
 PAUSA = 5  # segundos mínimos entre llamadas al SINCA
-INICIO_MP25 = date(2024, 1, 1)  # la serie de MP2.5 debe tener datos desde esta fecha (inicio de Open-Meteo)
+# Las validaciones pendientes se revisan solo desde esta fecha: los registros más antiguos que
+# siguen sin validar ya no los validará el SINCA, y revisarlos alargaría cada descarga sin sentido.
+INICIO_REVISION = date(2024, 1, 1)
 
 COLUMNAS_FECHA = ["FECHA (YYMMDD)", "HORA (HHMM)"]
 ESTADOS = ["Registros validados", "Registros preliminares", "Registros no validados"]
+COLUMNA_ANULADOS = "Contaminantes anulados"
+NOMBRE_CONTAMINANTE = {"PM25": "MP2.5", "PM10": "MP10", "0002": "NO", "0003": "NO2",
+                       "0NOX": "NOx", "0008": "O3", "0004": "CO", "0001": "SO2"}
 
 # código SINCA -> columnas en el CSV.
 # Contaminantes (Cal): validados, preliminares, no validados. Meteorología (Met): un valor.
@@ -79,7 +109,7 @@ VARIABLES = {
     "WSPD": ["Velocidad viento (m/s)"],
     "WDIR": ["Direccion viento (grados)"],
 }
-COLUMNAS = COLUMNAS_FECHA + [c for columnas in VARIABLES.values() for c in columnas]
+COLUMNAS = COLUMNAS_FECHA + [c for columnas in VARIABLES.values() for c in columnas] + [COLUMNA_ANULADOS]
 
 _ultima_llamada = 0.0
 
@@ -198,9 +228,40 @@ def clave_orden(clave: tuple) -> tuple:
     return a_fecha(clave[0]), clave[1]
 
 
+def anulados(fila: dict) -> set:
+    """Contaminantes marcados como anulados en una fila."""
+    return {nombre for nombre in fila.get(COLUMNA_ANULADOS, "").split(",") if nombre}
+
+
+def combinar_contaminante(fila: dict, columnas: list, valores: list, nombre: str) -> bool:
+    """
+    Aplica a una fila los valores recién descargados de un contaminante, conservando la
+    historia de la validación (ver "Historia de la validación" al inicio del archivo).
+    `columnas` y `valores` vienen en el orden de ESTADOS: validado, preliminar, no validado.
+    Devuelve True si la fila cambió.
+    """
+    antes = [fila.get(c, "") for c in columnas] + [fila.get(COLUMNA_ANULADOS, "")]
+    marcados = anulados(fila)
+    publicados = [i for i, valor in enumerate(valores) if valor]
+    if publicados:
+        vigente = min(publicados)  # estado vigente según el SINCA: el más avanzado con valor
+        for i, columna in enumerate(columnas):
+            if i < vigente:
+                fila[columna] = ""  # el SINCA retrocedió el estado: se borran los más avanzados
+            elif valores[i]:
+                fila[columna] = valores[i]
+            # Estados anteriores al vigente sin valor nuevo: se conserva su último valor publicado.
+        marcados.discard(nombre)
+    elif any(fila.get(c) for c in columnas):
+        marcados.add(nombre)  # el SINCA eliminó un valor que había publicado
+    fila[COLUMNA_ANULADOS] = ",".join(sorted(marcados))
+    return antes != [fila.get(c, "") for c in columnas] + [fila.get(COLUMNA_ANULADOS, "")]
+
+
 def actualizar_variable(filas: dict, codigo: str, serie: dict, dias_revision: int, completo: bool) -> bool:
     """Descarga una variable y la mezcla en `filas`. Devuelve True si hubo cambios."""
     columnas = VARIABLES[codigo]
+    contaminante = NOMBRE_CONTAMINANTE.get(codigo)  # None en la meteorología
     con_datos = [k for k, fila in filas.items() if any(fila.get(c) for c in columnas)]
     hoy = date.today()
     inicio_sinca = a_fecha(serie["desde"])
@@ -218,6 +279,14 @@ def actualizar_variable(filas: dict, codigo: str, serie: dict, dias_revision: in
             print(f"    {columnas[0]}: serie cerrada y completa, se omite.")
             return False
         desde = max(fin_archivo - timedelta(days=dias_revision), inicio_sinca)
+        if contaminante:
+            # También desde el primer registro aún sin validar (y no anulado), para recibir
+            # las validaciones tardías.
+            sin_validar = [k for k in con_datos
+                           if not filas[k].get(columnas[0]) and a_fecha(k[0]) >= INICIO_REVISION
+                           and contaminante not in anulados(filas[k])]
+            if sin_validar:
+                desde = max(min(desde, a_fecha(min(sin_validar, key=clave_orden)[0])), inicio_sinca)
 
     url = URL_DESCARGA.format(
         macropath=serie["macropath"],
@@ -234,12 +303,16 @@ def actualizar_variable(filas: dict, codigo: str, serie: dict, dias_revision: in
     agregadas = cambiadas = 0
     for (fecha, hora), valores in nuevas.items():
         fila = filas.get((fecha, hora))
-        if fila is None:
+        nueva = fila is None
+        if nueva:
             fila = filas[(fecha, hora)] = {COLUMNAS_FECHA[0]: fecha, COLUMNAS_FECHA[1]: hora}
             agregadas += 1
-        elif any(fila.get(c, "") != v for c, v in zip(columnas, valores)):
-            cambiadas += 1
-        fila.update(zip(columnas, valores))
+        if contaminante:
+            cambio = combinar_contaminante(fila, columnas, valores, contaminante)
+        else:
+            cambio = any(fila.get(c, "") != v for c, v in zip(columnas, valores))
+            fila.update(zip(columnas, valores))
+        cambiadas += cambio and not nueva
     print(f"      {agregadas} filas nuevas, {cambiadas} filas actualizadas")
     return True
 
@@ -257,7 +330,11 @@ def actualizar_archivo(ruta: Path, series: dict, dias_revision: int, completo: b
             print(f"      ERROR en {VARIABLES[codigo][0]}: {e}")
     if not hubo_cambios:
         return
+    guardar_archivo(ruta, filas)
 
+
+def guardar_archivo(ruta: Path, filas: dict) -> None:
+    """Escribe el CSV de la estación ordenado por fecha y hora (primero en .tmp, luego lo reemplaza)."""
     claves = sorted(filas, key=clave_orden)
     temporal = ruta.with_suffix(".tmp")
     temporal.write_text(
@@ -288,10 +365,8 @@ def main() -> None:
         ruta = existentes.pop(normalizar(nombre), CARPETA_DATOS / f"{nombre}.csv")
         try:
             series = obtener_series(id_estacion)
-            pm25 = series.get("PM25")
-            if pm25 is None or a_fecha(pm25["hasta"]) < INICIO_MP25:
-                motivo = "no mide MP2.5" if pm25 is None else f"MP2.5 solo hasta {a_fecha(pm25['hasta'])}"
-                print(f"  {nombre}: {motivo}, se omite.")
+            if "PM25" not in series:
+                print(f"  {nombre}: no mide MP2.5, se omite.")
                 continue
             actualizar_archivo(ruta, series, args.dias_revision, args.completo)
         except Exception as e:  # que una estación con problemas no detenga al resto

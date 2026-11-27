@@ -5,6 +5,7 @@
 # Análisis y tratamiento de datos (notebooks)
 pandas>=3.0,<4
 matplotlib>=3.10,<4
+pyarrow>=20          # lectura y escritura de archivos Parquet (Datos/Procesados/horario.parquet)
 
 # Extractor de declaraciones de calidad del aire (descarga y lectura de PDF)
 requests>=2.32,<3
