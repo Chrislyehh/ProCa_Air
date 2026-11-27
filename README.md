@@ -170,15 +170,15 @@ El Plan Operacional de Gestión de Episodios Críticos solo define los tres nive
 Estas decisiones condicionan todo el análisis. La lista completa, con la evidencia de cada una, está en el notebook `Análisis/01_Tratamiento_Datos.ipynb` (sección 10). Las principales son:
 
 - **Toda la historia, sin período común.** Cada fuente cubre un período distinto:
-  - **SINCA:** desde 1997. El MP2,5 empieza en 2000 o en 2008, según la estación.
+  - **SINCA:** desde 1997. El MP2,5 empieza en 2000 o en 2008, según la estación. Los datos de 2008 nunca se validaron, así que el objetivo validado existe desde 2000 o 2009.
   - **Declaraciones:** desde 2015.
   - **Pronóstico de Open-Meteo:** solo desde enero de 2024.
 
   El tratamiento de datos entrega toda la historia, y cada modelo elige su período. Uno que use el pronóstico meteorológico solo puede entrenarse desde 2024, mientras que uno que use solo el SINCA y las declaraciones puede aprovechar muchos más años. Las horas sin pronóstico quedan con esas columnas vacías.
 - **No se eliminan horas.** Una hora sin medición queda vacía, para que los promedios móviles de 24 horas se calculen siempre sobre horas consecutivas.
-- **Solo se usa información que estaría disponible al pronosticar.** De Open-Meteo se usa el pronóstico emitido el día anterior (columnas `*_previous_day1`), no reanálisis ni pronósticos de muy corto plazo. Las declaraciones se publican cerca de las 20:00 del día anterior, así que no pueden usarse como dato en las horas previas de ese mismo día.
+- **Solo se usa información que estaría disponible al pronosticar.** De Open-Meteo se usa el pronóstico emitido el día anterior (columnas `*_previous_day1`), no reanálisis ni pronósticos de muy corto plazo. La declaración para D+1 se publica cerca de las 20:00 del día D, después de la hora de corte, así que no puede usarse para ese pronóstico.
 - **Horarios.** El SINCA registra en hora estándar de Chile (UTC-4) todo el año, sin horario de verano, y rotula cada hora por su inicio (ver [Definición del pronóstico](#definición-del-pronóstico)). Open-Meteo viene en UTC, así que se desplaza 4 horas antes de unir ambas fuentes.
-- **Las declaraciones van en una tabla diaria aparte.** Son una por día para toda la región, solo existen en temporada de episodios críticos (1 de mayo al 31 de agosto) y solo se usan para evaluar.
+- **Las declaraciones van en una tabla diaria aparte.** Son una por día para toda la región, solo existen en temporada de episodios críticos (1 de mayo al 31 de agosto) y son la referencia para evaluar. Si la declaración emitida el día anterior (válida para el día D) se usa como predictor se decide en la Etapa 3.
 - **Datos validados y sin validar.** Al pronosticar, a las 19:00 del día D, el MP2,5 y los gases de ese día solo existen como "no validados". Por eso:
   - **Predictores:** se usa el **mejor dato disponible** de cada hora (validado; si no, preliminar; si no, no validado).
   - **Objetivo del modelo:** se calcula **solo con registros validados**.

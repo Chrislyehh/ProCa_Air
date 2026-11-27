@@ -18,7 +18,7 @@ Cifras a noviembre de 2026:
 
 - **Dos tamaños de historia:**
   - **Con pronóstico meteorológico (Open-Meteo):** solo desde enero de 2024, unos 1.040 días por estación y 3 inviernos (2024, 2025 y 2026). Esto favorece modelos tabulares (regresión lineal, *boosting*) por sobre redes profundas.
-  - **Solo con el SINCA y las declaraciones:** el MP2,5 se mide desde 2000 o 2008, según la estación, es decir, entre 18 y 26 inviernos. Permite modelos que no usen el pronóstico meteorológico, entrenados con muchos más años.
+  - **Solo con el SINCA y las declaraciones:** el MP2,5 se mide desde 2000 o mayo de 2008, según la estación, pero los datos de 2008 nunca se validaron. El objetivo validado existe desde 2000 o 2009, es decir, entre 17 y 26 inviernos antes de 2026. Permite modelos que no usen el pronóstico meteorológico, entrenados con muchos más años.
 
   Las cifras de episodios que siguen corresponden al período desde 2024.
 - **Los episodios son escasos:**
@@ -30,7 +30,7 @@ Cifras a noviembre de 2026:
   | Emergencia (≥ 170 µg/m³) | ninguno |
 
   Por eso se modela como regresión (un valor en µg/m³) y se evalúa también por categorías.
-- **Datos validados vs. no validados:** el SINCA valida sus datos con unos 3 meses de rezago. Al pronosticar en la práctica solo existen los datos "no validados", y cuando el SINCA valida un dato **sobrescribe** el valor anterior, que se pierde. Esto es un límite para operar el modelo más adelante (ver la recomendación al final).
+- **Datos validados vs. no validados:** el SINCA valida el MP2,5 con unos 3 meses de rezago, y los gases con más de 10 meses. Al pronosticar en la práctica solo existen los datos "no validados", y cuando el SINCA valida un dato **sobrescribe** el valor anterior en su sitio. Desde la Etapa 1, el extractor conserva cada versión en el archivo de la estación, para medir esa diferencia (ver la recomendación al final).
 - **Referencia oficial:** las declaraciones de calidad del aire de la RM cubren unos 120 días por temporada. Entre 2024 y 2026 hubo de 26 a 37 Alertas y 6 Preemergencias por año. Son el pronóstico oficial con el que comparar el modelo.
 
 ## Etapas

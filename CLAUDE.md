@@ -29,11 +29,11 @@ The forecasts are meant to use open models that anyone can use and improve, star
 
   Decisions already taken:
   - **Target:** the maximum 24 h moving average of PM2.5 on D+1 (MM24), per station. The city value is the maximum across stations and is compared with the official GEC declaration.
-  - **Information cut-off:** 19:00 local time on day D. GEC declarations are not used as predictors.
+  - **Information cut-off:** 19:00 local time on day D. The GEC declaration for D+1 is never a predictor: it is published after the cut-off and it is the benchmark. Whether the declaration issued the day before (valid for D) may be a predictor is an open Stage 3 decision.
   - **Shared code:** whatever must be identical in training and forecasting (data reading, feature building, evaluation, training) goes in a small plain-Python module `proca_air/` that the notebooks import. Exploration and reports stay in the notebooks.
   - **Test data:** 2026 is the final test year. It stays outside the cycle, so never use it for model selection or in stage 5 validation. The cycle code must exclude it explicitly.
   - **Operations are out of scope for now:** daily published forecasts, `data/forecasts/` and `data/scoreboard/`. Don't pre-build them.
-- Keep the stage-status table in `PLAN_DE_TRABAJO.md` up to date when a stage advances.
+- **Where the project stands:** read the stage-status table in `PLAN_DE_TRABAJO.md` first. Keep it, and the one in `README.md`, up to date when a stage advances.
 
 ## Environment and commands
 
@@ -48,7 +48,7 @@ venv/bin/python Extractores/Extraer_Datos_Open_Meteo.py [--estacion Parque_OHigg
 venv/bin/python Extractores/Extraer_Declaraciones_Calidad.py [--anios 2023 2024] [--solo-parsear] [--hilos N]
 ```
 
-- Notebooks are run interactively (nbconvert/nbclient are not installed). To execute one headless, drive a kernel with `jupyter_client` (installed) and write the outputs back into the `.ipynb`. Each notebook finds the repo root by walking up from the cwd to the first folder that contains `.git`, and adds it to `sys.path` so it can `import proca_air`.
+- Notebooks are run interactively (nbconvert/nbclient are not installed). To execute one headless, drive a kernel with `jupyter_client` (installed) and write the outputs back into the `.ipynb`. The committed `.ipynb` is the source of truth: there is no generator script, so edit the notebook itself. A markdown-only edit doesn't need a re-run; a code edit does. Each notebook finds the repo root by walking up from the cwd to the first folder that contains `.git`, and adds it to `sys.path` so it can `import proca_air`.
 - Committed notebook outputs must not contain absolute local paths. Print paths relative to the repo root.
 
 ## Data pipeline (big picture)
@@ -65,7 +65,7 @@ Things that only make sense when you read several files together:
 
 - **Station names are the join key.** SINCA file stems come from `nombre_archivo()` (ASCII, underscores, no parentheses, e.g. `Parque_OHiggins`). The `ESTACIONES` dict in the Open-Meteo extractor hardcodes coordinates under exactly the same names. The notebook pairs the two folders by file name. Stations without an Open-Meteo file (the 4 closed ones) keep empty `om_*` columns.
 - **No common period: keep all history.** This was a user decision, so that model families can differ.
-  - The SINCA extractor downloads every RM station that ever measured PM2.5: 14, including the closed Cerrillos I, Cerrillos, Independencia and Quilicura I. It downloads their full history (PM10 since 1997; PM2.5 since 2000 or 2008).
+  - The SINCA extractor downloads every RM station that ever measured PM2.5: 14, including the closed Cerrillos I, Cerrillos, Independencia and Quilicura I. It downloads their full history (PM10 since 1997; PM2.5 since 2000 or May 2008). PM2.5 from 2008 was never validated, so the validated target exists only from 2000 or 2009, depending on the station.
   - Open-Meteo Previous Runs only exists from 2024-01-19 and only for the 10 active stations.
   - Declarations cover the 2015–2026 seasons.
   - The treatment notebook does not cut to 2024. Each model picks its own period in Stage 3. Models with Open-Meteo train from 2024; SINCA-plus-declarations models can use the full history.
@@ -76,7 +76,7 @@ Things that only make sense when you read several files together:
     - The output has 11 series: the 10 active stations plus Independencia.
 - **Time zones.** SINCA records in fixed Chilean standard time (UTC-4) all year, with no DST. SINCA hour labels mark the *start* of the hour: `0000` is 00:00–01:00, and day D is labels `0000`–`2300`. This was verified against SINCA's official daily mean (`PM25.diario.diario`), which also requires ≥ 18 valid hours. At the 19:00 cut-off, the last usable label is `1800`. The notebook shifts Open-Meteo from UTC by −4 h (`DESFASE_SINCA_UTC`) before joining. SINCA's `YYMMDD` must be parsed as a date for sorting because the series go back to 1997. See `clave_orden`.
 - **Only operationally available information.** Open-Meteo uses the Previous Runs API `*_previous_day1` columns (the forecast issued the previous day) on purpose. Don't switch to the Historical Forecast or Archive APIs: they leak short-lead or reanalysis data. The extractor docstring lists the variables that were checked and found unavailable (pressure levels, boundary layer height, CAMS PM2.5).
-- **Declarations are indexed by emission date** (`fecha_pronostico − 1 day`), because the printed emission date is unreliable. They are published around 20:00, so hourly features from earlier on the same day must not use them. They only exist during the critical-episode season (roughly May–August), so the join is a left join and other months get NaN.
+- **Declarations are not joined to the hourly table.** They are one regional value per day, so they live in their own daily table (`declaraciones.csv`), indexed by `fecha_pronostico`. `leer_declaraciones` rebuilds `fecha_emision` as `fecha_pronostico − 1 day`, because the printed emission date is unreliable. They are published around 20:00, after the 19:00 cut-off. They only exist during the critical-episode season (roughly May–August); any future join must be a left join, with NaN in other months.
 - **Incremental updates with a revision window.** Both API extractors re-download the last `DIAS_REVISION` days (60 for SINCA, 7 for Open-Meteo) and merge by timestamp, because SINCA moves records from "no validados" to "preliminares" to "validados" over time. Files are written to a `.tmp` file first and then swapped in.
 - **SINCA validation lag and history.**
   - PM2.5 and PM10 go from "no validado" to "preliminar" in 1–2 days and get validated in batches about 3 months later. Gases can take more than 10 months.
@@ -101,4 +101,5 @@ Things that only make sense when you read several files together:
 - Open issues carried to Stage 3:
   - The afternoon/evening hours of D+1 in `previous_day1` may come from model runs published after the 19:00 cut-off.
   - Open-Meteo accumulated variables (precipitation, radiation, sunshine) refer to the preceding hour.
+  - Whether the declaration issued the day before (valid for D) is used as a predictor (notebook 01 §7).
   - Training mostly sees validated values, but forecasting will use non-validated ones. Quantify the gap from the stored state versions as they accumulate (notebook 01 §5.3).
