@@ -47,7 +47,7 @@ El trabajo tiene una parte lineal (etapas 0 a 2), un **ciclo de experimentos** q
 |---|---|---|---|
 | 0. Definir el pronóstico | README | — | ✅ Completa |
 | 1. Tratamiento de datos | `01_Tratamiento_Datos.ipynb`, `Datos/Procesados/horario.parquet` | — | ✅ Completa |
-| 2. Exploración y propuestas | `02_Exploracion.ipynb`, `Experimentos/propuestas.md` | Personas | ⏳ Pendiente |
+| 2. Exploración y propuestas | `02_Exploracion.ipynb`, `Experimentos/propuestas.md` | Personas | 🔄 En curso (exploración hecha, faltan las propuestas) |
 | Marco del ciclo (una vez) | `proca_air/evaluacion.py`, formato de experimento, registro, modelos base | Personas | ⏳ Pendiente |
 | 3. Preparación de datos (por experimento) | Variables en `proca_air/variables.py`, dataset del experimento, `03_Catalogo_Variables.ipynb` | Agente preparador | ⏳ Pendiente |
 | 4. Entrenamiento (por experimento) | Predicciones de validación cruzada (`proca_air/modelos.py`) | Agente entrenador | ⏳ Pendiente |
@@ -104,6 +104,8 @@ El trabajo tiene una parte lineal (etapas 0 a 2), un **ciclo de experimentos** q
 ### Etapa 2 — Exploración y propuestas (`02_Exploracion.ipynb` + `Experimentos/propuestas.md`)
 
 Un informe visual, todavía sin modelos, que termina en **propuestas concretas de experimentos**.
+
+🔄 **En curso.** `02_Exploracion.ipynb` cubre todos los puntos de la exploración, sin mirar 2026, y su sección 14 resume los hallazgos y las ideas para las propuestas. Falta escribir `Experimentos/propuestas.md`.
 
 **Exploración:**
 

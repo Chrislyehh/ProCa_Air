@@ -11,7 +11,7 @@ La idea es que tanto los modelos como los datos y el razonamiento detrás de cad
 | Descarga de datos (SINCA, Open-Meteo, declaraciones de calidad del aire) | ✅ Funcional |
 | Definición del pronóstico | ✅ Completa (ver [más abajo](#definición-del-pronóstico)) |
 | Tratamiento de datos | ✅ Completa (`Análisis/01_Tratamiento_Datos.ipynb`) |
-| Exploración y propuestas de modelos | ⏳ Pendiente |
+| Exploración y propuestas de modelos | 🔄 En curso: exploración en `Análisis/02_Exploracion.ipynb`; falta `Experimentos/propuestas.md` |
 | Marco de evaluación (reglas fijas para comparar modelos) | ⏳ Pendiente |
 | Ciclo de experimentos: preparar datos → entrenar → validar | ⏳ Pendiente |
 | Evaluación final con 2026 | ⏳ Pendiente |
